@@ -50,6 +50,4 @@ CREATE TABLE image_artifacts (
 CREATE INDEX idx_characters_user_id ON characters(user_id);
 CREATE INDEX idx_stories_user_id ON stories(user_id);
 CREATE INDEX idx_story_characters_character_id ON story_characters(character_id);
-CREATE INDEX idx_scenes_story_id ON scenes(story_id);
-CREATE INDEX idx_scenes_story_sequence ON scenes(story_id, sequence_number);
 CREATE INDEX idx_image_artifacts_scene_id ON image_artifacts(scene_id);

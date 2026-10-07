@@ -1,13 +1,9 @@
-from datetime import datetime, timezone
 import uuid
 
 from sqlalchemy.orm import mapped_column, Mapped, relationship
-from sqlalchemy import UUID, String, Enum, TIMESTAMP, ForeignKey, Text, Integer, func
+from sqlalchemy import String, Enum, ForeignKey, Text, Integer, UniqueConstraint
 
-from db import Base
-from typing import Annotated
-
-uuidpk = Annotated[uuid.UUID, mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)]
+from db import Base, IdBase
 
 role = Enum(
     'author', 'admin',
@@ -17,60 +13,60 @@ role = Enum(
 )
 
 
-class User(Base):
+class User(IdBase):
     __tablename__ = 'users'
-    id: Mapped[uuidpk]
     username: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     email: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     password: Mapped[str] = mapped_column("hashed_password", String(256), nullable=False)
-    role: Mapped[str] = mapped_column(role, nullable=False, default='author')
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, server_default=func.now())
-    characters: Mapped[list["Character"]] = relationship(back_populates='users')
+    role: Mapped[str] = mapped_column(role, nullable=False, default='author', server_default='author')
+    characters: Mapped[list["Character"]] = relationship(back_populates='user', cascade="all, delete-orphan")
+    stories: Mapped[list["Story"]] = relationship(back_populates='user', cascade="all, delete-orphan")
 
 
-class Character(Base):
+class Character(IdBase):
     __tablename__ = 'characters'
-    id: Mapped[uuidpk]
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, server_default=func.now())
-    users: Mapped["User"] = relationship(back_populates='characters')
+    user: Mapped["User"] = relationship(back_populates='characters')
+    stories: Mapped[list["Story"]] = relationship(secondary='story_characters', back_populates='characters')
 
 
-class Story(Base):
+class Story(IdBase):
     __tablename__ = 'stories'
-    id: Mapped[uuidpk]
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete='CASCADE'), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(128), nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default='draft')
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, server_default=func.now())
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default='draft', server_default='draft')
+
+    user: Mapped['User'] = relationship(back_populates='stories')
+    scenes: Mapped[list["Scene"]] = relationship(
+        back_populates='story',
+        cascade="all, delete-orphan",
+        order_by="Scene.seq_num"
+    )
+    characters: Mapped[list["Character"]] = relationship(secondary='story_characters', back_populates='stories')
 
 
 class StoryCharacter(Base):
     __tablename__ = 'story_characters'
-    story_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('stories.id',ondelete='CASCADE'), nullable=False,
-                                                primary_key=True)
-    character_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('characters.id', ondelete='CASCADE'), nullable=False,
-                                                    primary_key=True, index=True)
+    story_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('stories.id', ondelete='CASCADE'), primary_key=True)
+    character_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('characters.id', ondelete='CASCADE'), primary_key=True, index=True)
 
 
-class Scene(Base):
+class Scene(IdBase):
     __tablename__ = 'scenes'
-    id: Mapped[uuidpk]
-    story_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('stories.id', ondelete='CASCADE'), nullable=False,
-                                                index=True)
+    story_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('stories.id', ondelete='CASCADE'), nullable=False, index=True)
     seq_num: Mapped[int] = mapped_column("sequence_number", Integer, nullable=False)
     chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default='pending')
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, server_default=func.now())
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default='pending', server_default='pending')
+    story: Mapped["Story"] = relationship(back_populates='scenes')
+    images: Mapped[list["Image"]] = relationship(back_populates='scene', cascade="all, delete-orphan")
 
 
-class Image(Base):
+class Image(IdBase):
     __tablename__ = 'image_artifacts'
-    id: Mapped[uuidpk]
     scene_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('scenes.id', ondelete='CASCADE'), nullable=False, index=True)
     image_url: Mapped[str] = mapped_column(String(512), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, server_default=func.now())
+    scene: Mapped["Scene"] = relationship(back_populates='images')
