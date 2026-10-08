@@ -1,20 +1,7 @@
 import uuid
 from datetime import datetime
-
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy import UUID, TIMESTAMP, func
-
-from config import settings
-
-engine = create_async_engine(
-    url=settings.DATABASE_URL_asyncpg,
-    echo=True,
-    pool_size=5,
-    max_overflow=10,
-)
-
-SessionLocal = async_sessionmaker(bind=engine, expire_on_commit=False)
 
 
 class Base(DeclarativeBase):

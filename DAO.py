@@ -1,9 +1,10 @@
 import uuid
-from typing import Generic, Optional, Sequence, Type, TypeVar
+from typing import Generic, Optional, Sequence, Type, TypeVar, List
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.interfaces import LoaderOption
 
 from db import IdBase
 from models import Character, Image, Scene, Story, User
@@ -25,10 +26,14 @@ class BaseDAO(Generic[ModelType]):
         res = await session.execute(stmt)
         return res.scalars().all()
 
-    async def create(self, session: AsyncSession, **data) -> ModelType:
+    async def create(self, session: AsyncSession, relationship_options: Optional[List[LoaderOption]] = None, **data) -> ModelType:
         obj = self.model(**data)
         session.add(obj)
         await session.flush()
+        if relationship_options:
+            stmt = select(self.model).where(self.model.id == obj.id).options(*relationship_options)
+            res = await session.execute(stmt)
+            return res.scalar_one_or_none()
         return obj
 
     async def update(self, session: AsyncSession, id: uuid.UUID, **data) -> Optional[ModelType]:
@@ -39,9 +44,11 @@ class BaseDAO(Generic[ModelType]):
         return res.scalar_one_or_none()
 
     async def delete(self, session: AsyncSession, id: uuid.UUID) -> Optional[ModelType]:
-        stmt = delete(self.model).where(self.model.id == id).returning(self.model)
-        res = await session.execute(stmt)
-        return res.scalar_one_or_none()
+        obj = await self.get_by_id(session, id)
+        if obj:
+            await session.delete(obj)
+            await session.flush()
+        return obj
 
 
 class UserDAO(BaseDAO[User]):
