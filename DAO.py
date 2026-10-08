@@ -1,7 +1,7 @@
 import uuid
 from typing import Generic, Optional, Sequence, Type, TypeVar, List
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import LoaderOption

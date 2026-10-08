@@ -1,4 +1,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+
 class Settings(BaseSettings):
     DB_HOST: str
     DB_PORT: int
@@ -7,7 +10,8 @@ class Settings(BaseSettings):
     DB_NAME: str
     @property
     def DATABASE_URL_asyncpg(self):
-        return f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+        return URL.create(drivername='postgresql+asyncpg', username=self.DB_USER,
+                          password=self.DB_PASSWORD, database=self.DB_NAME, port=self.DB_PORT, host=self.DB_HOST)
 
     model_config = SettingsConfigDict(env_file=".env")
 

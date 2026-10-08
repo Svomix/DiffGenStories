@@ -1,7 +1,7 @@
 import uuid
 
 from sqlalchemy.orm import mapped_column, Mapped, relationship
-from sqlalchemy import String, Enum, ForeignKey, Text, Integer, UniqueConstraint
+from sqlalchemy import String, Enum, ForeignKey, Text, Integer
 
 from db import Base, IdBase
 
@@ -19,8 +19,8 @@ class User(IdBase):
     email: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     password: Mapped[str] = mapped_column("hashed_password", String(256), nullable=False)
     role: Mapped[str] = mapped_column(role, nullable=False, default='author', server_default='author')
-    characters: Mapped[list["Character"]] = relationship(back_populates='user', cascade="all, delete-orphan")
-    stories: Mapped[list["Story"]] = relationship(back_populates='user', cascade="all, delete-orphan")
+    characters: Mapped[list["Character"]] = relationship(back_populates='user', cascade="all, delete-orphan", passive_deletes=True)
+    stories: Mapped[list["Story"]] = relationship(back_populates='user', cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Character(IdBase):
@@ -43,7 +43,8 @@ class Story(IdBase):
     scenes: Mapped[list["Scene"]] = relationship(
         back_populates='story',
         cascade="all, delete-orphan",
-        order_by="Scene.seq_num"
+        order_by="Scene.seq_num",
+        passive_deletes=True
     )
     characters: Mapped[list["Character"]] = relationship(secondary='story_characters', back_populates='stories')
 
@@ -51,18 +52,20 @@ class Story(IdBase):
 class StoryCharacter(Base):
     __tablename__ = 'story_characters'
     story_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('stories.id', ondelete='CASCADE'), primary_key=True)
-    character_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('characters.id', ondelete='CASCADE'), primary_key=True, index=True)
+    character_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('characters.id', ondelete='CASCADE'), primary_key=True,
+                                                    index=True)
 
 
 class Scene(IdBase):
     __tablename__ = 'scenes'
-    story_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('stories.id', ondelete='CASCADE'), nullable=False, index=True)
+    story_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('stories.id', ondelete='CASCADE'), nullable=False,
+                                                index=True)
     seq_num: Mapped[int] = mapped_column("sequence_number", Integer, nullable=False)
     chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default='pending', server_default='pending')
     story: Mapped["Story"] = relationship(back_populates='scenes')
-    images: Mapped[list["Image"]] = relationship(back_populates='scene', cascade="all, delete-orphan")
+    images: Mapped[list["Image"]] = relationship(back_populates='scene', cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Image(IdBase):
