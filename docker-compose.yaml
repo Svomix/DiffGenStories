@@ -1,17 +1,45 @@
-version: '3.8'
-
 services:
   postgres:
-    image: postgres:18
-    container_name: pg-postgres
+    image: postgres:16
+    container_name: diffgen-postgres
+    restart: always
     environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+      POSTGRES_DB: ${DB_NAME:-mydb}
     ports:
-      - "${DB_PORT}:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: diffgen-api
+    restart: always
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:-secret}
+      - DB_NAME=${DB_NAME:-mydb}
+    volumes:
+      - shared_storage:/shared_storage/images
+    expose:
+      - "8000"
+
+  nginx:
+    image: nginx:alpine
+    container_name: diffgen-nginx
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - shared_storage:/shared_storage/images:ro
+    depends_on:
+      - api
 
 volumes:
   pgdata:
+  shared_storage:

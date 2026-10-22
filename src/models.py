@@ -1,26 +1,44 @@
 import uuid
 
+from pydantic import EmailStr
 from sqlalchemy.orm import mapped_column, Mapped, relationship
-from sqlalchemy import String, Enum, ForeignKey, Text, Integer
+from sqlalchemy import String, ForeignKey, Text, Integer
+from sqlalchemy import Enum as SQLEnum
 
-from db import Base, IdBase
+try:
+    from src.db import Base, IdBase
+except ImportError:
+    from db import Base, IdBase
+from enum import Enum
 
-role = Enum(
-    'author', 'admin',
-    name='Roles',
-    native_enum=False,
-    length=20
-)
 
+class UserRole(str, Enum):
+    author = "author"
+    admin = "admin"
+
+
+class StoryStatus(str, Enum):
+    draft = "draft"
+    processing = "processing"
+    completed = "completed"
+
+
+class SceneStatus(str, Enum):
+    pending = "pending"
+    processing = "processing"
+    ready = "ready"
+    failed = "failed"
 
 class User(IdBase):
     __tablename__ = 'users'
     username: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
-    email: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    email: Mapped[EmailStr] = mapped_column(String(128), nullable=False, unique=True)
     password: Mapped[str] = mapped_column("hashed_password", String(256), nullable=False)
-    role: Mapped[str] = mapped_column(role, nullable=False, default='author', server_default='author')
-    characters: Mapped[list["Character"]] = relationship(back_populates='user', cascade="all, delete-orphan", passive_deletes=True)
-    stories: Mapped[list["Story"]] = relationship(back_populates='user', cascade="all, delete-orphan", passive_deletes=True)
+    role: Mapped[UserRole] = mapped_column(SQLEnum(UserRole, native_enum=False, length=20), nullable=False, default='author', server_default='author')
+    characters: Mapped[list["Character"]] = relationship(back_populates='user', cascade="all, delete-orphan",
+                                                         passive_deletes=True)
+    stories: Mapped[list["Story"]] = relationship(back_populates='user', cascade="all, delete-orphan",
+                                                  passive_deletes=True)
 
 
 class Character(IdBase):
@@ -37,7 +55,12 @@ class Story(IdBase):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete='CASCADE'), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(128), nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default='draft', server_default='draft')
+    status: Mapped[StoryStatus] = mapped_column(
+        SQLEnum(StoryStatus, native_enum=False, length=32),
+        nullable=False,
+        default=StoryStatus.draft,
+        server_default=StoryStatus.draft.value,
+    )
 
     user: Mapped['User'] = relationship(back_populates='stories')
     scenes: Mapped[list["Scene"]] = relationship(
@@ -63,9 +86,15 @@ class Scene(IdBase):
     seq_num: Mapped[int] = mapped_column("sequence_number", Integer, nullable=False)
     chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default='pending', server_default='pending')
+    status: Mapped[SceneStatus] = mapped_column(
+        SQLEnum(SceneStatus, native_enum=False, length=32),
+        nullable=False,
+        default=SceneStatus.pending,
+        server_default=SceneStatus.pending.value,
+    )
     story: Mapped["Story"] = relationship(back_populates='scenes')
-    images: Mapped[list["Image"]] = relationship(back_populates='scene', cascade="all, delete-orphan", passive_deletes=True)
+    images: Mapped[list["Image"]] = relationship(back_populates='scene', cascade="all, delete-orphan",
+                                                 passive_deletes=True)
 
 
 class Image(IdBase):

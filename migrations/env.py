@@ -5,8 +5,8 @@ from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from config import settings
-from db import Base
+from src.config import settings
+from src.db import Base
 
 config = context.config
 
