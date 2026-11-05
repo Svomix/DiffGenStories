@@ -14,6 +14,8 @@ from src.models import User, UserRole
 from src.services.adminService import AdminService
 from src.services.auth import decode_access_token
 from src.services.characterService import CharacterService
+from src.services.cvClient import CVClient
+from src.services.nlpClient import NLPClient
 from src.services.sceneService import SceneService
 from src.services.storyService import StoryService
 from src.services.userService import UserService
@@ -49,11 +51,20 @@ def get_story_dao(session: AsyncSession = Depends(get_db_session)) -> StoryDAO:
     return StoryDAO(session)
 
 
+def get_nlp_client() -> NLPClient:
+    return NLPClient()
+
+
+def get_cv_client() -> CVClient:
+    return CVClient()
+
+
 def get_story_service(
     storyDAO: StoryDAO = Depends(get_story_dao),
     characterDAO: CharacterDAO = Depends(get_character_dao),
+    nlp_client: NLPClient = Depends(get_nlp_client),
 ) -> StoryService:
-    return StoryService(storyDAO=storyDAO, characterDAO=characterDAO)
+    return StoryService(storyDAO=storyDAO, characterDAO=characterDAO, nlp_client=nlp_client)
 
 
 def get_scene_dao(session: AsyncSession = Depends(get_db_session)) -> SceneDAO:
@@ -68,8 +79,9 @@ def get_scene_service(
     sceneDAO: SceneDAO = Depends(get_scene_dao),
     storyDAO: StoryDAO = Depends(get_story_dao),
     imageDAO: ImageDAO = Depends(get_image_dao),
+    cv_client: CVClient = Depends(get_cv_client),
 ) -> SceneService:
-    return SceneService(sceneDAO=sceneDAO, storyDAO=storyDAO, imageDAO=imageDAO)
+    return SceneService(sceneDAO=sceneDAO, storyDAO=storyDAO, imageDAO=imageDAO, cv_client=cv_client)
 
 
 security_bearer = HTTPBearer()
@@ -132,10 +144,12 @@ def get_admin_service(
     story_dao: StoryDAO = Depends(get_story_dao),
     scene_dao: SceneDAO = Depends(get_scene_dao),
     image_dao: ImageDAO = Depends(get_image_dao),
+    character_dao: CharacterDAO = Depends(get_character_dao),
 ) -> AdminService:
     return AdminService(
         user_dao=user_dao,
         story_dao=story_dao,
         scene_dao=scene_dao,
         image_dao=image_dao,
+        character_dao=character_dao,
     )

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from src.config import settings
 from src.db import Base
+import src.models
 
 config = context.config
 

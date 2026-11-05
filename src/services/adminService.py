@@ -1,15 +1,23 @@
+import logging
+import os
+from pathlib import Path
+import shutil
 import uuid
 from typing import Sequence
 
 from fastapi import HTTPException, status
 
+from src.DAO.characterDAO import CharacterDAO
 from src.DAO.imageDAO import ImageDAO
 from src.DAO.sceneDAO import SceneDAO
 from src.DAO.storyDAO import StoryDAO
 from src.DAO.userDAO import UserDAO
+from src.DTO.characterDTO import CharacterResponseDTO
 from src.DTO.storyDTO import StoryDetailResponseDTO
-from src.DTO.userDTO import SystemStatsDTO, UserResponseDTO
+from src.DTO.userDTO import StorageStatsDTO, SystemStatsDTO, UserResponseDTO
 from src.models import UserRole
+
+logger = logging.getLogger("AdminService")
 
 
 class AdminService:
@@ -19,22 +27,45 @@ class AdminService:
         story_dao: StoryDAO,
         scene_dao: SceneDAO,
         image_dao: ImageDAO,
+        character_dao: CharacterDAO,
     ):
         self.user_dao = user_dao
         self.story_dao = story_dao
         self.scene_dao = scene_dao
         self.image_dao = image_dao
+        self.character_dao = character_dao
 
     async def get_system_stats(self) -> SystemStatsDTO:
         users_count = await self.user_dao.count()
         stories_count = await self.story_dao.count()
         scenes_count = await self.scene_dao.count()
         images_count = await self.image_dao.count()
+
+        storage_path = Path(os.getenv("SHARED_STORAGE_DIR", "/shared_storage/images"))
+        if not storage_path.exists():
+            storage_path = Path("shared_storage/images")
+
+        storage_stats = None
+        if storage_path.exists():
+            try:
+                usage = shutil.disk_usage(storage_path)
+                storage_stats = StorageStatsDTO(
+                    total_bytes=usage.total,
+                    used_bytes=usage.used,
+                    free_bytes=usage.free,
+                    total_gb=round(usage.total / (1024**3), 2),
+                    used_gb=round(usage.used / (1024**3), 2),
+                    free_gb=round(usage.free / (1024**3), 2),
+                )
+            except Exception as e:
+                logger.warning(f"Ошибка получения информации о дисковом пространстве: {e}")
+
         return SystemStatsDTO(
             users_count=users_count,
             stories_count=stories_count,
             scenes_count=scenes_count,
             images_count=images_count,
+            storage=storage_stats,
         )
 
     async def get_all_users(
@@ -65,3 +96,12 @@ class AdminService:
     ) -> Sequence[StoryDetailResponseDTO]:
         stories = await self.story_dao.get_all_stories_with_relations(limit=limit, offset=offset)
         return [StoryDetailResponseDTO.model_validate(s) for s in stories]
+
+    async def get_all_characters(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        name: str | None = None,
+    ) -> Sequence[CharacterResponseDTO]:
+        characters = await self.character_dao.get_all_characters(name=name, limit=limit, offset=offset)
+        return [CharacterResponseDTO.model_validate(c) for c in characters]

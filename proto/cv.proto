@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package cv;
+
+service CV {
+  rpc Generate(GenerateRequest) returns (GenerateResponse);
+}
+
+message SceneImageRequest {
+  string scene_id = 1;
+  string prompt = 2;
+  int32 num_inference_steps = 3;
+  float guidance_scale = 4;
+  int32 width = 5;
+  int32 height = 6;
+}
+
+message GenerateRequest {
+  repeated SceneImageRequest scenes = 1;
+}
+
+message SceneImageResponse {
+  string scene_id = 1;
+  string image_url = 2;
+  string file_path = 3;
+  int32 generation_time_ms = 4;
+}
+
+message GenerateResponse {
+  repeated SceneImageResponse scenes = 1;
+}

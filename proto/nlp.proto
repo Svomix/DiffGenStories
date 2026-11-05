@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package nlp;
+
+service NLP {
+  rpc Generate_scenes(GenerateRequest) returns (GenerateResponse);
+}
+
+message Characters {
+  string name = 1;
+  string description = 2;
+  string id = 3;
+}
+
+message GenerateRequest {
+  string story_id = 1;
+  string prompt = 2;
+  repeated Characters characters = 3;
+}
+
+message SceneItem {
+  int32 seq_num = 1;
+  string chunk_text = 2;
+  string prompt = 3;
+}
+
+message GenerateResponse {
+  repeated SceneItem scenes = 1;
+}

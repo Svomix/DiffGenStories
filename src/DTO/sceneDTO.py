@@ -1,11 +1,7 @@
 from datetime import datetime
 import uuid
 from pydantic import BaseModel, ConfigDict, Field
-
-try:
-    from src.DTO.imageDTO import ImageResponseDTO
-except ImportError:
-    from imageDTO import ImageResponseDTO
+from src.DTO.imageDTO import ImageResponseDTO
 from src.models import SceneStatus
 
 
@@ -37,3 +33,7 @@ class SceneResponseDTO(SceneBaseDTO):
 
 class SceneWithImagesResponseDTO(SceneResponseDTO):
     images: list[ImageResponseDTO] = Field(default_factory=list, description="Изображения, созданные для сцены")
+
+
+class BatchGenerateImagesDTO(BaseModel):
+    scene_ids: list[uuid.UUID] = Field(..., min_length=1, description="Список ID сцен для пакетной генерации изображений")

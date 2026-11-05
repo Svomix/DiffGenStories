@@ -1,11 +1,18 @@
 import uuid
 from typing import Sequence
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import StreamingResponse
 
 from src.DAO.sceneDAO import SceneDAO
-from src.dependencies import get_current_user, get_scene_dao, get_story_service
+from src.dependencies import (
+    get_current_user,
+    get_scene_dao,
+    get_scene_service,
+    get_story_service,
+)
+from src.DTO.imageDTO import ImageResponseDTO
 from src.DTO.sceneDTO import SceneResponseDTO
 from src.DTO.storyDTO import (
     StoryCreateDTO,
@@ -14,6 +21,7 @@ from src.DTO.storyDTO import (
     StoryWithCharactersResponseDTO,
 )
 from src.models import StoryStatus, User
+from src.services.sceneService import SceneService
 from src.services.storyService import StoryService
 
 router = APIRouter(prefix="/stories", tags=["Stories"])
@@ -46,10 +54,16 @@ async def export_story(
     story_service: StoryService = Depends(get_story_service),
 ):
     buffer, filename = await story_service.export_archive(story_id, user)
+
+    encoded_filename = quote(filename)
+    ascii_fallback = f"story_{str(story_id)[:8]}.zip"
+
     return StreamingResponse(
         buffer,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{ascii_fallback}"; filename*=utf-8\'\'{encoded_filename}'
+        },
     )
 
 
@@ -61,6 +75,16 @@ async def analyze_story(
     scene_dao: SceneDAO = Depends(get_scene_dao),
 ):
     return await story_service.analyze_story(story_id, scene_dao, user)
+
+
+@router.post("/{story_id}/generate", response_model=Sequence[ImageResponseDTO], status_code=status.HTTP_201_CREATED)
+async def generate_story_images(
+    story_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    story_service: StoryService = Depends(get_story_service),
+    scene_service: SceneService = Depends(get_scene_service),
+):
+    return await story_service.generate_scenes(story_id, scene_service, user)
 
 
 @router.get("/{story_id}", response_model=StoryDetailResponseDTO, status_code=status.HTTP_200_OK)
