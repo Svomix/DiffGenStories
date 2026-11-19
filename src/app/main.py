@@ -1,5 +1,7 @@
+from pathlib import Path
 import uvicorn
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from src.api.adminAPI import router as admin_router
 from src.api.characterAPI import router as character_router
@@ -13,6 +15,10 @@ app = FastAPI(
     description="REST API для сервиса историй и персонажей",
     version="1.0.0",
 )
+
+media_dir = Path("shared_storage/images")
+media_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=str(media_dir)), name="media")
 
 app.include_router(user_router)
 app.include_router(user_secured_router)

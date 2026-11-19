@@ -4,11 +4,7 @@ from pydantic import EmailStr
 from sqlalchemy.orm import mapped_column, Mapped, relationship
 from sqlalchemy import String, ForeignKey, Text, Integer
 from sqlalchemy import Enum as SQLEnum
-
-try:
-    from src.db import Base, IdBase
-except ImportError:
-    from db import Base, IdBase
+from src.db import Base, IdBase
 from enum import Enum
 
 

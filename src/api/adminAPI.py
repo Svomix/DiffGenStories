@@ -3,10 +3,11 @@ from typing import Sequence
 
 from fastapi import APIRouter, Depends, Query, status
 
-from src.dependencies import get_admin_service, require_admin
+from src.DTO.characterDTO import CharacterResponseDTO
 from src.DTO.storyDTO import StoryDetailResponseDTO
 from src.DTO.userDTO import SystemStatsDTO, UserResponseDTO, UserRoleUpdateDTO
-from src.models import User, UserRole
+from src.dependencies import get_admin_service, require_admin
+from src.models import UserRole
 from src.services.adminService import AdminService
 
 router = APIRouter(
@@ -30,7 +31,6 @@ async def get_all_users(
     offset: int = Query(0, ge=0, description="Смещение пагинации"),
     admin_service: AdminService = Depends(get_admin_service),
 ):
-    """Список всех пользователей системы с поддержкой пагинации и фильтрации по роли."""
     return await admin_service.get_all_users(limit=limit, offset=offset, role=role)
 
 
@@ -50,3 +50,13 @@ async def get_all_stories(
     admin_service: AdminService = Depends(get_admin_service),
 ):
     return await admin_service.get_all_stories(limit=limit, offset=offset)
+
+
+@router.get("/characters", response_model=Sequence[CharacterResponseDTO], status_code=status.HTTP_200_OK)
+async def get_all_characters(
+    name: str | None = Query(None, description="Фильтр по имени персонажа"),
+    limit: int = Query(50, ge=1, le=100, description="Количество возвращаемых персонажей"),
+    offset: int = Query(0, ge=0, description="Смещение пагинации"),
+    admin_service: AdminService = Depends(get_admin_service),
+):
+    return await admin_service.get_all_characters(limit=limit, offset=offset, name=name)

@@ -1,0 +1,30 @@
+version: "3.8"
+
+services:
+  cv-service:
+    build:
+      context: ..
+      dockerfile: docker/cv.Dockerfile
+    container_name: diffgen_cv_grpc
+    restart: unless-stopped
+    environment:
+      - CV_MODEL_PATH=/models/sd_turbo.safetensors
+      - CV_DEVICE=cuda
+      - CV_GRPC_PORT=50052
+      - CV_OUTPUT_DIR=/shared_storage/images
+      - CV_URL_PREFIX=/media/
+    volumes:
+      - "L:/Загрузки Chrome/cv/sd_turbo.safetensors:/models/sd_turbo.safetensors:ro"
+      - shared_storage:/shared_storage/images
+    ports:
+      - "50052:50052"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  shared_storage:

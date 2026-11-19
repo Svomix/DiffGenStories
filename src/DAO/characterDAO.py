@@ -32,6 +32,16 @@ class CharacterDAO(BaseDAO[Character]):
         res = await self.session.execute(stmt)
         return res.scalars().all()
 
+    async def get_all_characters(
+        self, name: str | None = None, limit: int = 50, offset: int = 0
+    ) -> Sequence[Character]:
+        stmt = select(self.model).order_by(self.model.created_at.desc())
+        if name:
+            stmt = stmt.where(self.model.name.ilike(f"%{name}%"))
+        stmt = stmt.limit(limit).offset(offset)
+        res = await self.session.execute(stmt)
+        return res.scalars().all()
+
     async def get_by_ids(self, ids: Sequence[uuid.UUID], user_id: uuid.UUID | None = None) -> Sequence[Character]:
         if not ids:
             return []

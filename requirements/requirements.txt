@@ -38,3 +38,5 @@ typing_extensions==4.16.0
 urllib3==2.8.0
 uvicorn==0.54.0
 yarg==0.1.10
+grpcio>=1.60.0
+protobuf>=4.25.0

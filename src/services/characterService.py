@@ -27,7 +27,11 @@ class CharacterService:
     async def get_all(
         self, user: User, name: str | None = None, limit: int = 50, offset: int = 0
     ) -> Sequence[CharacterResponseDTO]:
-        if name:
+        if user.role == UserRole.admin:
+            characters = await self.characterDAO.get_all_characters(
+                name=name, limit=limit, offset=offset
+            )
+        elif name:
             characters = await self.characterDAO.get_by_character_name(
                 character_name=name, user_id=user.id, limit=limit, offset=offset
             )

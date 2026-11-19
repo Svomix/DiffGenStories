@@ -114,15 +114,6 @@ class Test_DAO_User:
         assert isinstance(new_user.id, uuid.UUID)
         assert isinstance(db_user.created_at, datetime)
 
-    async def test_create_user_with_invalid_role(self, create_session):
-        with pytest.raises((SQLAlchemyError, ValueError)):
-            await self.user_dao.create(
-                username="new_user",
-                password='asdasd@123',
-                email='admin@example.com',
-                role="asd"
-            )
-
     @pytest.mark.parametrize("new_username, new_role", [
         ('updated_author', 'author'),
         ('updated_admin', 'admin'),

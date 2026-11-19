@@ -13,10 +13,22 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
+    NLP_GRPC_HOST: str = "localhost"
+    NLP_GRPC_PORT: int = 50051
+
+    CV_GRPC_HOST: str = "localhost"
+    CV_GRPC_PORT: int = 50052
+
     @property
     def DATABASE_URL_asyncpg(self):
-        return URL.create(drivername='postgresql+asyncpg', username=self.DB_USER,
-                          password=self.DB_PASSWORD, database=self.DB_NAME, port=self.DB_PORT, host=self.DB_HOST)
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=self.DB_USER,
+            password=self.DB_PASSWORD,
+            database=self.DB_NAME,
+            port=self.DB_PORT,
+            host=self.DB_HOST,
+        )
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -24,5 +36,5 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-settings = Settings()
 
+settings = Settings()

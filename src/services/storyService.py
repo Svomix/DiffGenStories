@@ -1,8 +1,11 @@
 import io
 import json
+import logging
+import os
 import uuid
 import zipfile
-from typing import Sequence
+from pathlib import Path
+from typing import Optional, Sequence, Any
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import selectinload
@@ -10,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from src.DAO.characterDAO import CharacterDAO
 from src.DAO.sceneDAO import SceneDAO
 from src.DAO.storyDAO import StoryDAO
+from src.DTO.imageDTO import ImageResponseDTO
 from src.DTO.sceneDTO import SceneResponseDTO
 from src.DTO.storyDTO import (
     StoryCreateDTO,
@@ -19,12 +23,34 @@ from src.DTO.storyDTO import (
     StoryWithCharactersResponseDTO,
 )
 from src.models import SceneStatus, Story, StoryStatus, User, UserRole
+from src.services.nlpClient import NLPClient
+from src.services.sceneService import SceneService
+
+logger = logging.getLogger("StoryService")
 
 
 class StoryService:
-    def __init__(self, storyDAO: StoryDAO, characterDAO: CharacterDAO):
+    def __init__(
+            self,
+            storyDAO: StoryDAO,
+            characterDAO: CharacterDAO,
+            nlp_client: Optional[NLPClient] = None,
+    ):
         self.storyDAO = storyDAO
         self.characterDAO = characterDAO
+        self.nlp_client = nlp_client
+
+    @staticmethod
+    def _read_image_bytes(image_url: str) -> Optional[bytes]:
+        filename = os.path.basename(image_url)
+        search_dirs = Path(os.getenv("SHARED_STORAGE_DIR", "/shared_storage/images"))
+        p = search_dirs / filename
+        if p.is_file():
+            try:
+                return p.read_bytes()
+            except Exception as e:
+                logger.warning(f"Ошибка чтения файла изображения {p}: {e}")
+        return None
 
     async def create(self, dto: StoryCreateDTO, user: User) -> StoryWithCharactersResponseDTO:
         characters = []
@@ -48,11 +74,11 @@ class StoryService:
         return StoryWithCharactersResponseDTO.model_validate(new_story)
 
     async def get_all(
-        self,
-        user: User,
-        status: StoryStatus | None = None,
-        limit: int = 50,
-        offset: int = 0,
+            self,
+            user: User,
+            status: StoryStatus | None = None,
+            limit: int = 50,
+            offset: int = 0,
     ) -> Sequence[StoryWithCharactersResponseDTO]:
         status_val = status.value if status is not None else None
         stories = await self.storyDAO.get_by_user_id(
@@ -66,6 +92,15 @@ class StoryService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="История не найдена")
         if story.user_id != user.id and user.role != UserRole.admin:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещен")
+
+        if (
+                story.status == StoryStatus.processing
+                and story.scenes
+                and all(s.status == SceneStatus.ready for s in story.scenes)
+        ):
+            await self.storyDAO.update(id=story.id, status=StoryStatus.completed)
+            story.status = StoryStatus.completed
+
         return StoryDetailResponseDTO.model_validate(story)
 
     async def update(self, story_id: uuid.UUID, dto: StoryUpdateDTO, user: User) -> StoryWithCharactersResponseDTO:
@@ -102,7 +137,8 @@ class StoryService:
         deleted_story = await self.storyDAO.delete(story_id)
         return StoryResponseDTO.model_validate(deleted_story)
 
-    async def add_character(self, story_id: uuid.UUID, character_id: uuid.UUID, user: User) -> StoryWithCharactersResponseDTO:
+    async def add_character(self, story_id: uuid.UUID, character_id: uuid.UUID,
+                            user: User) -> StoryWithCharactersResponseDTO:
         story = await self.storyDAO.get_story_with_characters(story_id)
         if not story:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="История не найдена")
@@ -118,7 +154,8 @@ class StoryService:
         await self.storyDAO.add_character(story, character)
         return StoryWithCharactersResponseDTO.model_validate(story)
 
-    async def remove_character(self, story_id: uuid.UUID, character_id: uuid.UUID, user: User) -> StoryWithCharactersResponseDTO:
+    async def remove_character(self, story_id: uuid.UUID, character_id: uuid.UUID,
+                               user: User) -> StoryWithCharactersResponseDTO:
         story = await self.storyDAO.get_story_with_characters(story_id)
         if not story:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="История не найдена")
@@ -129,7 +166,9 @@ class StoryService:
         if not character:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Персонаж не найден")
 
-        await self.storyDAO.remove_character(story, character)
+        new_story = await self.storyDAO.remove_character(story, character)
+        if len(story.characters) == len(new_story.characters):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Такого персонажа нет в истории")
         return StoryWithCharactersResponseDTO.model_validate(story)
 
     async def export_archive(self, story_id: uuid.UUID, user: User) -> tuple[io.BytesIO, str]:
@@ -138,58 +177,80 @@ class StoryService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="История не найдена")
         if story.user_id != user.id and user.role != UserRole.admin:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещен")
-
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
             status_str = story.status.value if hasattr(story.status, "value") else str(story.status)
-            story_content = f"# {story.title}\n\n"
-            story_content += f"Статус: {status_str}\n"
-            story_content += f"Создано: {story.created_at}\n\n"
+            story_lines = [
+                f"Название: {story.title}",
+                f"Статус: {status_str}",
+                f"Создано: {story.created_at}",
+                "",
+            ]
             if story.characters:
-                story_content += "## Персонажи:\n"
+                story_lines.append("Персонажи:")
                 for c in story.characters:
-                    story_content += f"- **{c.name}**: {c.description}\n"
-                story_content += "\n"
-            story_content += "## Исходный текст:\n\n"
-            story_content += story.text + "\n"
-            zip_file.writestr("story.md", story_content)
+                    story_lines.append(f"- {c.name}: {c.description}")
+                story_lines.append("")
+            story_lines.append("Исходный текст:")
+            story_lines.append(story.text)
+            story_lines.append("")
+            zip_file.writestr("story.txt", "\n".join(story_lines))
+            storyboard_lines = [
+                f"Раскадровка: {story.title}",
+                "=" * 50,
+                "",
+            ]
 
-            export_data = {
-                "id": str(story.id),
-                "title": story.title,
-                "status": status_str,
-                "text": story.text,
-                "created_at": str(story.created_at),
-                "characters": [
-                    {"id": str(c.id), "name": c.name, "description": c.description}
-                    for c in story.characters
-                ],
-                "scenes": [
+            scene_metadata_list = []
+            for s in sorted(story.scenes, key=lambda x: x.seq_num):
+                scene_status_str = s.status.value if hasattr(s.status, "value") else str(s.status)
+                storyboard_lines.append(f"Сцена {s.seq_num}")
+                storyboard_lines.append("-" * 30)
+                storyboard_lines.append(f"Текст: {s.chunk_text}")
+                storyboard_lines.append(f"Промпт: {s.prompt}")
+                storyboard_lines.append(f"Статус: {scene_status_str}")
+
+                scene_images_arc_paths = []
+                if s.images:
+                    storyboard_lines.append("Изображения:")
+                    for idx, img in enumerate(s.images, start=1):
+                        arc_image_name = f"images/scene_{s.seq_num}_{idx}{".png"}"
+                        scene_images_arc_paths.append(arc_image_name)
+
+                        img_bytes = self._read_image_bytes(img.image_url)
+                        if img_bytes is not None:
+                            zip_file.writestr(arc_image_name, img_bytes)
+                            storyboard_lines.append(f"- {arc_image_name}")
+                        else:
+                            storyboard_lines.append(f"- {arc_image_name} (файл недоступен в хранилище)")
+                storyboard_lines.append("")
+
+                scene_metadata_list.append(
                     {
                         "seq_num": s.seq_num,
                         "chunk_text": s.chunk_text,
                         "prompt": s.prompt,
-                        "status": s.status.value if hasattr(s.status, "value") else str(s.status),
-                        "images": [img.image_url for img in s.images],
+                        "status": scene_status_str,
+                        "images": scene_images_arc_paths,
                     }
-                    for s in sorted(story.scenes, key=lambda x: x.seq_num)
-                ],
-            }
-            zip_file.writestr("metadata.json", json.dumps(export_data, ensure_ascii=False, indent=2))
+                )
 
-            storyboard = f"# Раскадровка: {story.title}\n\n"
-            for s in sorted(story.scenes, key=lambda x: x.seq_num):
-                scene_status_str = s.status.value if hasattr(s.status, "value") else str(s.status)
-                storyboard += f"### Сцена {s.seq_num}\n"
-                storyboard += f"**Текст:** {s.chunk_text}\n\n"
-                storyboard += f"**Промпт:** {s.prompt}\n\n"
-                storyboard += f"**Статус:** {scene_status_str}\n\n"
-                if s.images:
-                    storyboard += "**Изображения:**\n"
-                    for img in s.images:
-                        storyboard += f"- {img.image_url}\n"
-                storyboard += "\n---\n\n"
-            zip_file.writestr("storyboard.md", storyboard)
+            zip_file.writestr("storyboard.txt", "\n".join(storyboard_lines))
+
+            if user.role == UserRole.admin:
+                export_data = {
+                    "id": str(story.id),
+                    "title": story.title,
+                    "status": status_str,
+                    "text": story.text,
+                    "created_at": str(story.created_at),
+                    "characters": [
+                        {"id": str(c.id), "name": c.name, "description": c.description}
+                        for c in story.characters
+                    ],
+                    "scenes": scene_metadata_list,
+                }
+                zip_file.writestr("metadata.json", json.dumps(export_data, ensure_ascii=False, indent=2))
 
         zip_buffer.seek(0)
         safe_title = "".join(c for c in story.title if c.isalnum() or c in (" ", "-", "_")).strip()
@@ -197,33 +258,67 @@ class StoryService:
         return zip_buffer, filename
 
     async def analyze_story(
-        self, story_id: uuid.UUID, scene_dao: SceneDAO, user: User
+            self, story_id: uuid.UUID, scene_dao: SceneDAO, user: User
     ) -> Sequence[SceneResponseDTO]:
         story = await self.storyDAO.get_story_with_characters(story_id)
         if not story:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="История не найдена")
         if story.user_id != user.id and user.role != UserRole.admin:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещен")
-
-        raw_chunks = [p.strip() for p in story.text.split("\n\n") if p.strip()]
-        if not raw_chunks:
-            raw_chunks = [p.strip() for p in story.text.split("\n") if p.strip()]
-        if not raw_chunks:
-            raw_chunks = [story.text.strip()]
-
-        char_names = ", ".join(c.name for c in story.characters) if story.characters else "персонаж"
-
-        created_scenes = []
-        for i, chunk in enumerate(raw_chunks, start=1):
-            prompt = f"Digital fantasy artwork, cinematic frame {i}: {char_names} in setting - {chunk[:120]}, 8k resolution"
-            scene = await scene_dao.create(
-                story_id=story.id,
-                seq_num=i,
-                chunk_text=chunk,
-                prompt=prompt,
-                status=SceneStatus.pending,
+        if not self.nlp_client:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="NLP клиент не инициализирован",
             )
-            created_scenes.append(SceneResponseDTO.model_validate(scene))
+        story.status = StoryStatus.processing
+        try:
+            nlp_res = await self.nlp_client.generate_scenes(
+                story_id=str(story.id),
+                prompt=story.text,
+                characters=story.characters,
+            )
+            if not nlp_res or not nlp_res.scenes:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="NLP сервис не вернул сгенерированные сцены",
+                )
 
-        await self.storyDAO.update(id=story.id, status=StoryStatus.processing)
-        return created_scenes
+            created_scenes = []
+            for item in nlp_res.scenes:
+                scene = await scene_dao.create(
+                    story_id=story.id,
+                    seq_num=item.seq_num,
+                    chunk_text=item.chunk_text,
+                    prompt=item.prompt,
+                    status=SceneStatus.ready,
+                )
+                created_scenes.append(SceneResponseDTO.model_validate(scene))
+
+            await self.storyDAO.update(id=story.id, status=StoryStatus.processing)
+            return created_scenes
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Ошибка генерации сцен NLP сервисом: {e}",
+            )
+
+    async def generate_scenes(
+            self, story_id: uuid.UUID, scene_service: SceneService, user: User
+    ) -> Sequence[ImageResponseDTO]:
+        story = await self.storyDAO.get_story_with_scenes(story_id)
+        if not story:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="История не найдена")
+        if story.user_id != user.id and user.role != UserRole.admin:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещен")
+
+        if not story.scenes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="У истории нет созданных сцен для генерации. Сначала выполните анализ текста истории (/analyze).",
+            )
+
+        pending_scene_ids = [s.id for s in story.scenes if s.status != SceneStatus.ready]
+        if not pending_scene_ids:
+            pending_scene_ids = [s.id for s in story.scenes]
+
+        return await scene_service.generate_images(pending_scene_ids, user)

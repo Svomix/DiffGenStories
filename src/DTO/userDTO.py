@@ -37,11 +37,21 @@ class UserRoleUpdateDTO(BaseModel):
     role: UserRole = Field(..., description="Новая роль пользователя (author или admin)")
 
 
+class StorageStatsDTO(BaseModel):
+    total_bytes: int
+    used_bytes: int
+    free_bytes: int
+    total_gb: float
+    used_gb: float
+    free_gb: float
+
+
 class SystemStatsDTO(BaseModel):
     users_count: int
     stories_count: int
     scenes_count: int
     images_count: int
+    storage: StorageStatsDTO | None = None
 
 
 class UserWithCharactersResponseDTO(UserResponseDTO):
@@ -54,6 +64,7 @@ class UserWithStoriesResponseDTO(UserResponseDTO):
 
 class UserWithStoriesAndScenesResponseDTO(UserResponseDTO):
     stories: list[StoryWithScenesResponseDTO] = Field(default_factory=list)
+
 
 class TokenDTO(BaseModel):
     access_token: str
