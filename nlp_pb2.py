@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\tnlp.proto\x12\x03nlp\";\n\nCharacters\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x02 \x01(\t\x12\n\n\x02id\x18\x03 \x01(\t\"X\n\x0fGenerateRequest\x12\x10\n\x08story_id\x18\x01 \x01(\t\x12\x0e\n\x06prompt\x18\x02 \x01(\t\x12#\n\ncharacters\x18\x03 \x03(\x0b\x32\x0f.nlp.Characters\"@\n\tSceneItem\x12\x0f\n\x07seq_num\x18\x01 \x01(\x05\x12\x12\n\nchunk_text\x18\x02 \x01(\t\x12\x0e\n\x06prompt\x18\x03 \x01(\t\"2\n\x10GenerateResponse\x12\x1e\n\x06scenes\x18\x01 \x03(\x0b\x32\x0e.nlp.SceneItem2E\n\x03NLP\x12>\n\x0fGenerate_scenes\x12\x14.nlp.GenerateRequest\x1a\x15.nlp.GenerateResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\tnlp.proto\x12\x03nlp\";\n\nCharacters\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x02 \x01(\t\x12\n\n\x02id\x18\x03 \x01(\t\"X\n\x0fGenerateRequest\x12\x10\n\x08story_id\x18\x01 \x01(\t\x12\x0e\n\x06prompt\x18\x02 \x01(\t\x12#\n\ncharacters\x18\x03 \x03(\x0b\x32\x0f.nlp.Characters\"U\n\tSceneItem\x12\x0f\n\x07seq_num\x18\x01 \x01(\x05\x12\x12\n\nchunk_text\x18\x02 \x01(\t\x12\x0e\n\x06prompt\x18\x03 \x01(\t\x12\x13\n\x0blayout_json\x18\x04 \x01(\t\"\x89\x01\n\x10GenerateResponse\x12\x10\n\x08story_id\x18\x01 \x01(\t\x12\x14\n\x0cstyle_anchor\x18\x02 \x01(\t\x12-\n\x14\x65xtracted_characters\x18\x03 \x03(\x0b\x32\x0f.nlp.Characters\x12\x1e\n\x06scenes\x18\x04 \x03(\x0b\x32\x0e.nlp.SceneItem2E\n\x03NLP\x12>\n\x0fGenerate_scenes\x12\x14.nlp.GenerateRequest\x1a\x15.nlp.GenerateResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -36,9 +36,9 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_GENERATEREQUEST']._serialized_start=79
   _globals['_GENERATEREQUEST']._serialized_end=167
   _globals['_SCENEITEM']._serialized_start=169
-  _globals['_SCENEITEM']._serialized_end=233
-  _globals['_GENERATERESPONSE']._serialized_start=235
-  _globals['_GENERATERESPONSE']._serialized_end=285
-  _globals['_NLP']._serialized_start=287
-  _globals['_NLP']._serialized_end=356
+  _globals['_SCENEITEM']._serialized_end=254
+  _globals['_GENERATERESPONSE']._serialized_start=257
+  _globals['_GENERATERESPONSE']._serialized_end=394
+  _globals['_NLP']._serialized_start=396
+  _globals['_NLP']._serialized_end=465
 # @@protoc_insertion_point(module_scope)

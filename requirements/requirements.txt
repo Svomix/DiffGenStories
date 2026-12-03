@@ -40,3 +40,5 @@ uvicorn==0.54.0
 yarg==0.1.10
 grpcio>=1.60.0
 protobuf>=4.25.0
+aio-pika==10.2.3
+websockets==17.4

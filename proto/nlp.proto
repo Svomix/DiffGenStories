@@ -22,8 +22,12 @@ message SceneItem {
   int32 seq_num = 1;
   string chunk_text = 2;
   string prompt = 3;
+  string layout_json = 4;
 }
 
 message GenerateResponse {
-  repeated SceneItem scenes = 1;
+  string story_id = 1;
+  string style_anchor = 2;
+  repeated Characters extracted_characters = 3;
+  repeated SceneItem scenes = 4;
 }

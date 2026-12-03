@@ -14,8 +14,15 @@ from src.DAO.storyDAO import StoryDAO
 from src.DAO.userDAO import UserDAO
 from src.DTO.characterDTO import CharacterResponseDTO
 from src.DTO.storyDTO import StoryDetailResponseDTO
-from src.DTO.userDTO import StorageStatsDTO, SystemStatsDTO, UserResponseDTO
-from src.models import UserRole
+from src.DTO.userDTO import (
+    QueuePurgeResponseDTO,
+    QueueStatsDTO,
+    StorageStatsDTO,
+    SystemStatsDTO,
+    UserResponseDTO,
+)
+from src.broker import EVENT_QUEUE_PURGED, NotificationEventMessage, RabbitMQBroker
+from src.models import User, UserRole
 
 logger = logging.getLogger("AdminService")
 
@@ -28,12 +35,14 @@ class AdminService:
         scene_dao: SceneDAO,
         image_dao: ImageDAO,
         character_dao: CharacterDAO,
+        broker: RabbitMQBroker,
     ):
         self.user_dao = user_dao
         self.story_dao = story_dao
         self.scene_dao = scene_dao
         self.image_dao = image_dao
         self.character_dao = character_dao
+        self.broker=broker
 
     async def get_system_stats(self) -> SystemStatsDTO:
         users_count = await self.user_dao.count()
@@ -60,12 +69,70 @@ class AdminService:
             except Exception as e:
                 logger.warning(f"Ошибка получения информации о дисковом пространстве: {e}")
 
+        queues_stats = None
+        if self.broker:
+            try:
+                raw_queues = await self.broker.get_queues_stats()
+                queues_stats = [QueueStatsDTO(**q) for q in raw_queues]
+            except Exception as e:
+                logger.warning(f"Ошибка получения статистики очередей RabbitMQ: {e}")
+
         return SystemStatsDTO(
             users_count=users_count,
             stories_count=stories_count,
             scenes_count=scenes_count,
             images_count=images_count,
             storage=storage_stats,
+            queues=queues_stats,
+        )
+
+    async def get_queues_stats(self) -> list[QueueStatsDTO]:
+        if not self.broker:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Брокер сообщений не инициализирован",
+            )
+        try:
+            raw_queues = await self.broker.get_queues_stats()
+            return [QueueStatsDTO(**q) for q in raw_queues]
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Не удалось получить статистику очередей RabbitMQ: {e}",
+            )
+
+    async def purge_queue(self, queue_name: str, admin_user: User) -> QueuePurgeResponseDTO:
+        if not self.broker:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Брокер сообщений не инициализирован",
+            )
+        try:
+            purged = await self.broker.purge_queue(queue_name)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Ошибка очистки очереди RabbitMQ: {e}",
+            )
+
+        try:
+            await self.broker.publish_event(
+                NotificationEventMessage(
+                    event_type=EVENT_QUEUE_PURGED,
+                    user_id=admin_user.id,
+                    message=f"Администратор {admin_user.username} очистил очередь '{queue_name}' (удалено: {purged}).",
+                    notify_admins=True,
+                )
+            )
+        except Exception as e:
+            logger.warning(f"Не удалось опубликовать событие очистки очереди: {e}")
+
+        return QueuePurgeResponseDTO(
+            queue_name=queue_name,
+            purged_messages=purged,
+            message=f"Очередь '{queue_name}' очищена (удалено сообщений: {purged})",
         )
 
     async def get_all_users(
