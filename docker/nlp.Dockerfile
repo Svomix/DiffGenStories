@@ -3,7 +3,7 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
-    QWEN_MODEL_PATH=/models/qwen-1.5b \
+    QWEN_MODEL_PATH=/models/qwen2.5-3b \
     NLP_DEVICE=cuda \
     NLP_GRPC_PORT=50051
 

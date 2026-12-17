@@ -13,14 +13,20 @@ from sqlalchemy.orm import selectinload
 from src.DAO.characterDAO import CharacterDAO
 from src.DAO.sceneDAO import SceneDAO
 from src.DAO.storyDAO import StoryDAO
-from src.DTO.imageDTO import ImageResponseDTO
-from src.DTO.sceneDTO import SceneResponseDTO
+from src.DTO.sceneDTO import GenerationAcceptedResponseDTO, SceneResponseDTO
 from src.DTO.storyDTO import (
     StoryCreateDTO,
     StoryDetailResponseDTO,
     StoryResponseDTO,
     StoryUpdateDTO,
     StoryWithCharactersResponseDTO,
+)
+from src.broker import EVENT_STORY_ANALYZED, NotificationEventMessage, RabbitMQBroker
+from src.broker.layout_storage import (
+    derive_story_seed,
+    load_scene_metadata,
+    parse_layout_json,
+    save_scene_layout,
 )
 from src.models import SceneStatus, Story, StoryStatus, User, UserRole
 from src.services.nlpClient import NLPClient
@@ -34,11 +40,13 @@ class StoryService:
             self,
             storyDAO: StoryDAO,
             characterDAO: CharacterDAO,
+            broker: RabbitMQBroker,
             nlp_client: Optional[NLPClient] = None,
     ):
         self.storyDAO = storyDAO
         self.characterDAO = characterDAO
         self.nlp_client = nlp_client
+        self.broker = broker
 
     @staticmethod
     def _read_image_bytes(image_url: str) -> Optional[bytes]:
@@ -101,7 +109,20 @@ class StoryService:
             await self.storyDAO.update(id=story.id, status=StoryStatus.completed)
             story.status = StoryStatus.completed
 
-        return StoryDetailResponseDTO.model_validate(story)
+        story_dto = StoryDetailResponseDTO.model_validate(story)
+        shared_seed = derive_story_seed(story.id)
+        story_dto.shared_seed = shared_seed
+        for sc_dto in story_dto.scenes:
+            meta = load_scene_metadata(sc_dto.id)
+            sc_dto.shared_seed = shared_seed
+            sc_dto.style_anchor = meta["style_anchor"] or None
+            sc_dto.extracted_characters = meta["extracted_characters"] or None
+            sc_dto.lmd_layout = meta["lmd_layout"]
+            if not story_dto.style_anchor and meta["style_anchor"]:
+                story_dto.style_anchor = meta["style_anchor"]
+            if not story_dto.extracted_characters and meta["extracted_characters"]:
+                story_dto.extracted_characters = meta["extracted_characters"]
+        return story_dto
 
     async def update(self, story_id: uuid.UUID, dto: StoryUpdateDTO, user: User) -> StoryWithCharactersResponseDTO:
         story = await self.storyDAO.get_story_with_characters(story_id)
@@ -214,7 +235,7 @@ class StoryService:
                 if s.images:
                     storyboard_lines.append("Изображения:")
                     for idx, img in enumerate(s.images, start=1):
-                        arc_image_name = f"images/scene_{s.seq_num}_{idx}{".png"}"
+                        arc_image_name = f"images/scene_{s.seq_num}_{idx}.png"
                         scene_images_arc_paths.append(arc_image_name)
 
                         img_bytes = self._read_image_bytes(img.image_url)
@@ -284,17 +305,70 @@ class StoryService:
                 )
 
             created_scenes = []
+            ws_scenes_details = []
+            shared_seed = derive_story_seed(story.id)
+            style_anchor = getattr(nlp_res, "style_anchor", "") or ""
+            extracted_characters = {
+                c.name: c.description
+                for c in getattr(nlp_res, "extracted_characters", [])
+                if getattr(c, "name", "")
+            }
+
             for item in nlp_res.scenes:
                 scene = await scene_dao.create(
                     story_id=story.id,
                     seq_num=item.seq_num,
                     chunk_text=item.chunk_text,
                     prompt=item.prompt,
-                    status=SceneStatus.ready,
+                    status=SceneStatus.pending,
                 )
-                created_scenes.append(SceneResponseDTO.model_validate(scene))
+                layout_json = getattr(item, "layout_json", "") or ""
+                parsed_layout = parse_layout_json(layout_json)
+                if layout_json or style_anchor or extracted_characters:
+                    save_scene_layout(
+                        scene.id,
+                        layout_json,
+                        style_anchor=style_anchor,
+                        extracted_characters=extracted_characters,
+                    )
+                scene_dto = SceneResponseDTO.model_validate(scene)
+                scene_dto.shared_seed = shared_seed
+                scene_dto.style_anchor = style_anchor or None
+                scene_dto.extracted_characters = extracted_characters or None
+                scene_dto.lmd_layout = parsed_layout
+                created_scenes.append(scene_dto)
+                ws_scenes_details.append(
+                    {
+                        "scene_id": str(scene.id),
+                        "seq_num": scene.seq_num,
+                        "chunk_text": scene.chunk_text,
+                        "prompt": scene.prompt,
+                        "lmd_layout": parsed_layout,
+                    }
+                )
 
             await self.storyDAO.update(id=story.id, status=StoryStatus.processing)
+
+            if self.broker:
+                try:
+                    await self.broker.publish_event(
+                        NotificationEventMessage(
+                            event_type=EVENT_STORY_ANALYZED,
+                            user_id=story.user_id,
+                            story_id=story.id,
+                            status=StoryStatus.processing.value,
+                            message=f"История «{story.title}» проанализирована: создано {len(created_scenes)} сцен(ы).",
+                            details={
+                                "shared_seed": shared_seed,
+                                "style_anchor": style_anchor,
+                                "extracted_characters": extracted_characters,
+                                "scenes": ws_scenes_details,
+                            },
+                        )
+                    )
+                except Exception as e:
+                    logger.warning(f"Не удалось опубликовать событие story.analyzed: {e}")
+
             return created_scenes
         except Exception as e:
             raise HTTPException(
@@ -304,7 +378,7 @@ class StoryService:
 
     async def generate_scenes(
             self, story_id: uuid.UUID, scene_service: SceneService, user: User
-    ) -> Sequence[ImageResponseDTO]:
+    ) -> GenerationAcceptedResponseDTO:
         story = await self.storyDAO.get_story_with_scenes(story_id)
         if not story:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="История не найдена")

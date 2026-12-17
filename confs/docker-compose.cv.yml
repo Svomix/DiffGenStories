@@ -8,13 +8,14 @@ services:
     container_name: diffgen_cv_grpc
     restart: unless-stopped
     environment:
-      - CV_MODEL_PATH=/models/sd_turbo.safetensors
+      - CV_MODEL_PATH=/models/sd_xl_base_1.0.safetensors
       - CV_DEVICE=cuda
       - CV_GRPC_PORT=50052
       - CV_OUTPUT_DIR=/shared_storage/images
       - CV_URL_PREFIX=/media/
     volumes:
-      - "L:/Загрузки Chrome/cv/sd_turbo.safetensors:/models/sd_turbo.safetensors:ro"
+      - "L:/JupyterProject/cv/sd_xl_base_1.0.safetensors:/models/sd_xl_base_1.0.safetensors:ro"
+      - "C:/Users/Hentai/.cache/huggingface:/root/.cache/huggingface:ro"
       - shared_storage:/shared_storage/images
     ports:
       - "50052:50052"

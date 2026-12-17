@@ -12,8 +12,7 @@ from src.dependencies import (
     get_scene_service,
     get_story_service,
 )
-from src.DTO.imageDTO import ImageResponseDTO
-from src.DTO.sceneDTO import SceneResponseDTO
+from src.DTO.sceneDTO import GenerationAcceptedResponseDTO, SceneResponseDTO
 from src.DTO.storyDTO import (
     StoryCreateDTO,
     StoryDetailResponseDTO,
@@ -77,7 +76,7 @@ async def analyze_story(
     return await story_service.analyze_story(story_id, scene_dao, user)
 
 
-@router.post("/{story_id}/generate", response_model=Sequence[ImageResponseDTO], status_code=status.HTTP_201_CREATED)
+@router.post("/{story_id}/generate", response_model=GenerationAcceptedResponseDTO, status_code=status.HTTP_202_ACCEPTED)
 async def generate_story_images(
     story_id: uuid.UUID,
     user: User = Depends(get_current_user),

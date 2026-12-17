@@ -46,14 +46,6 @@ class StorageStatsDTO(BaseModel):
     free_gb: float
 
 
-class SystemStatsDTO(BaseModel):
-    users_count: int
-    stories_count: int
-    scenes_count: int
-    images_count: int
-    storage: StorageStatsDTO | None = None
-
-
 class UserWithCharactersResponseDTO(UserResponseDTO):
     characters: list[CharacterResponseDTO] = Field(default_factory=list)
 
@@ -69,3 +61,24 @@ class UserWithStoriesAndScenesResponseDTO(UserResponseDTO):
 class TokenDTO(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class QueueStatsDTO(BaseModel):
+    name: str
+    messages: int
+    consumers: int
+
+
+class QueuePurgeResponseDTO(BaseModel):
+    queue_name: str
+    purged_messages: int
+    message: str
+
+
+class SystemStatsDTO(BaseModel):
+    users_count: int
+    stories_count: int
+    scenes_count: int
+    images_count: int
+    storage: StorageStatsDTO | None = None
+    queues: list[QueueStatsDTO] | None = None
