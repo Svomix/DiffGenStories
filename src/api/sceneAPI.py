@@ -10,7 +10,7 @@ from src.DTO.sceneDTO import (
     SceneCreateDTO,
     SceneResponseDTO,
     SceneUpdateDTO,
-    SceneWithImagesResponseDTO,
+    SceneWithImagesResponseDTO, GenerationAcceptedResponseDTO,
 )
 from src.models import User
 from src.services.sceneService import SceneService
@@ -87,7 +87,7 @@ async def get_images_by_scene(
     return await scene_service.get_images_by_scene(scene_id, user)
 
 
-@router.post("/scenes/generate", response_model=Sequence[ImageResponseDTO], status_code=status.HTTP_201_CREATED)
+@router.post("/scenes/generate", response_model=GenerationAcceptedResponseDTO, status_code=status.HTTP_202_ACCEPTED)
 async def generate_scene_images(
         dto: BatchGenerateImagesDTO,
         user: User = Depends(get_current_user),

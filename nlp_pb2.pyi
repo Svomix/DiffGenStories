@@ -27,17 +27,25 @@ class GenerateRequest(_message.Message):
     def __init__(self, story_id: _Optional[str] = ..., prompt: _Optional[str] = ..., characters: _Optional[_Iterable[_Union[Characters, _Mapping]]] = ...) -> None: ...
 
 class SceneItem(_message.Message):
-    __slots__ = ("seq_num", "chunk_text", "prompt")
+    __slots__ = ("seq_num", "chunk_text", "prompt", "layout_json")
     SEQ_NUM_FIELD_NUMBER: _ClassVar[int]
     CHUNK_TEXT_FIELD_NUMBER: _ClassVar[int]
     PROMPT_FIELD_NUMBER: _ClassVar[int]
+    LAYOUT_JSON_FIELD_NUMBER: _ClassVar[int]
     seq_num: int
     chunk_text: str
     prompt: str
-    def __init__(self, seq_num: _Optional[int] = ..., chunk_text: _Optional[str] = ..., prompt: _Optional[str] = ...) -> None: ...
+    layout_json: str
+    def __init__(self, seq_num: _Optional[int] = ..., chunk_text: _Optional[str] = ..., prompt: _Optional[str] = ..., layout_json: _Optional[str] = ...) -> None: ...
 
 class GenerateResponse(_message.Message):
-    __slots__ = ("scenes",)
+    __slots__ = ("story_id", "style_anchor", "extracted_characters", "scenes")
+    STORY_ID_FIELD_NUMBER: _ClassVar[int]
+    STYLE_ANCHOR_FIELD_NUMBER: _ClassVar[int]
+    EXTRACTED_CHARACTERS_FIELD_NUMBER: _ClassVar[int]
     SCENES_FIELD_NUMBER: _ClassVar[int]
+    story_id: str
+    style_anchor: str
+    extracted_characters: _containers.RepeatedCompositeFieldContainer[Characters]
     scenes: _containers.RepeatedCompositeFieldContainer[SceneItem]
-    def __init__(self, scenes: _Optional[_Iterable[_Union[SceneItem, _Mapping]]] = ...) -> None: ...
+    def __init__(self, story_id: _Optional[str] = ..., style_anchor: _Optional[str] = ..., extracted_characters: _Optional[_Iterable[_Union[Characters, _Mapping]]] = ..., scenes: _Optional[_Iterable[_Union[SceneItem, _Mapping]]] = ...) -> None: ...

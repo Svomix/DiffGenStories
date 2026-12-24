@@ -17,10 +17,20 @@ class CVClient:
         self.target = f"{self.host}:{self.port}"
 
     async def generate_images(
-            self,
-            scenes: List[Dict[str, Any]],
+        self,
+        scenes: List[Dict[str, Any]],
+        story_id: str = "",
+        shared_seed: int = 2026,
+        mode: str = "consistent",
+        style_anchor: str = "",
     ) -> cv_pb2.GenerateResponse:
-        logger.info(f"gRPC отправка батча из {len(scenes)} сцен в CV сервис ({self.target})")
+        logger.info(
+            "gRPC отправка батча из %d сцен в CV сервис (%s) [mode=%s, seed=%d]",
+            len(scenes),
+            self.target,
+            mode,
+            shared_seed,
+        )
 
         pb_items = []
         for sc in scenes:
@@ -28,16 +38,30 @@ class CVClient:
                 cv_pb2.SceneImageRequest(
                     scene_id=str(sc.get("scene_id", "")),
                     prompt=str(sc.get("prompt", "")),
-                    num_inference_steps=int(sc.get("num_inference_steps", 1)),
-                    guidance_scale=float(sc.get("guidance_scale", 0.0)),
-                    width=int(sc.get("width", 512)),
-                    height=int(sc.get("height", 512)),
+                    num_inference_steps=int(sc.get("num_inference_steps", 20)),
+                    guidance_scale=float(sc.get("guidance_scale", 7.5)),
+                    width=int(sc.get("width", 1024)),
+                    height=int(sc.get("height", 1024)),
+                    seed=int(sc.get("seed", shared_seed)),
+                    mode=str(sc.get("mode", mode)),
+                    layout_json=str(sc.get("layout_json", "")),
+                    dry_run=bool(sc.get("dry_run", False)),
                 )
             )
 
-        request = cv_pb2.GenerateRequest(scenes=pb_items)
+        request = cv_pb2.GenerateRequest(
+            story_id=str(story_id),
+            shared_seed=int(shared_seed),
+            mode=str(mode),
+            style_anchor=str(style_anchor),
+            scenes=pb_items,
+        )
 
         async with grpc.aio.insecure_channel(self.target) as channel:
             stub = cv_pb2_grpc.CVStub(channel)
-            response: cv_pb2.GenerateResponse = await stub.Generate(request)
+            response: cv_pb2.GenerateResponse = await stub.Generate(
+                request,
+                wait_for_ready=True,
+                timeout=600,
+            )
             return response

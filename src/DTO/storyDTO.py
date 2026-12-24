@@ -47,5 +47,8 @@ class StoryWithScenesResponseDTO(StoryResponseDTO):
 
 
 class StoryDetailResponseDTO(StoryResponseDTO):
+    shared_seed: int | None = Field(default=None, description="Общий seed истории (Shared z_T)")
+    style_anchor: str | None = Field(default=None, description="Глобальный стилевой якорь истории")
+    extracted_characters: dict[str, str] | None = Field(default=None, description="Паспорта персонажей, извлеченные NLP")
     characters: list[CharacterResponseDTO] = Field(default_factory=list)
     scenes: list[SceneWithImagesResponseDTO] = Field(default_factory=list)

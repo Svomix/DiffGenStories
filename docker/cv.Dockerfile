@@ -3,7 +3,7 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
-    CV_MODEL_PATH=/models/sd_turbo.safetensors \
+    CV_MODEL_PATH=/models/sd_xl_base_1.0.safetensors \
     CV_OUTPUT_DIR=/shared_storage/images \
     CV_URL_PREFIX=/media/ \
     CV_DEVICE=cuda \

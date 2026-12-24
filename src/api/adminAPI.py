@@ -5,9 +5,15 @@ from fastapi import APIRouter, Depends, Query, status
 
 from src.DTO.characterDTO import CharacterResponseDTO
 from src.DTO.storyDTO import StoryDetailResponseDTO
-from src.DTO.userDTO import SystemStatsDTO, UserResponseDTO, UserRoleUpdateDTO
+from src.DTO.userDTO import (
+    QueuePurgeResponseDTO,
+    QueueStatsDTO,
+    SystemStatsDTO,
+    UserResponseDTO,
+    UserRoleUpdateDTO,
+)
 from src.dependencies import get_admin_service, require_admin
-from src.models import UserRole
+from src.models import User, UserRole
 from src.services.adminService import AdminService
 
 router = APIRouter(
@@ -60,3 +66,19 @@ async def get_all_characters(
     admin_service: AdminService = Depends(get_admin_service),
 ):
     return await admin_service.get_all_characters(limit=limit, offset=offset, name=name)
+
+
+@router.get("/queues", response_model=list[QueueStatsDTO], status_code=status.HTTP_200_OK)
+async def get_queues_stats(
+    admin_service: AdminService = Depends(get_admin_service),
+):
+    return await admin_service.get_queues_stats()
+
+
+@router.post("/queues/{queue_name}/purge", response_model=QueuePurgeResponseDTO, status_code=status.HTTP_200_OK)
+async def purge_queue(
+    queue_name: str,
+    admin_user: User = Depends(require_admin),
+    admin_service: AdminService = Depends(get_admin_service),
+):
+    return await admin_service.purge_queue(queue_name=queue_name, admin_user=admin_user)

@@ -14,6 +14,7 @@ class SceneOutput:
     seq_num: int
     chunk_text: str
     prompt: str
+    layout_json: str = ""
 
 
 @dataclass

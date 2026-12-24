@@ -13,10 +13,18 @@ message SceneImageRequest {
   float guidance_scale = 4;
   int32 width = 5;
   int32 height = 6;
+  int64 seed = 7;
+  string mode = 8;
+  string layout_json = 9;
+  bool dry_run = 10;
 }
 
 message GenerateRequest {
-  repeated SceneImageRequest scenes = 1;
+  string story_id = 1;
+  int64 shared_seed = 2;
+  string mode = 3;
+  string style_anchor = 4;
+  repeated SceneImageRequest scenes = 5;
 }
 
 message SceneImageResponse {
@@ -27,5 +35,7 @@ message SceneImageResponse {
 }
 
 message GenerateResponse {
-  repeated SceneImageResponse scenes = 1;
+  string story_id = 1;
+  repeated SceneImageResponse scenes = 2;
+  int32 total_time_ms = 3;
 }

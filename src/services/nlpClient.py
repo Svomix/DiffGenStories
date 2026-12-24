@@ -22,7 +22,7 @@ class NLPClient:
         prompt: str,
         characters: Optional[List[Any]] = None,
     ) -> nlp_pb2.GenerateResponse:
-        logger.info(f"gRPC отправка запроса в NLP сервис ({self.target}) для истории '{story_id}'")
+        logger.info("gRPC отправка запроса в NLP сервис (%s) для истории '%s'", self.target, story_id)
 
         pb_characters = []
         if characters:
@@ -43,5 +43,9 @@ class NLPClient:
 
         async with grpc.aio.insecure_channel(self.target) as channel:
             stub = nlp_pb2_grpc.NLPStub(channel)
-            response: nlp_pb2.GenerateResponse = await stub.Generate_scenes(request)
+            response: nlp_pb2.GenerateResponse = await stub.Generate_scenes(
+                request,
+                wait_for_ready=True,
+                timeout=300,
+            )
             return response

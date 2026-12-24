@@ -11,6 +11,30 @@ services:
       - "${DB_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ../scripts/SQL_scripts:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-mydb}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: diffgen-rabbitmq
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   nlp-service:
     build:
@@ -19,11 +43,11 @@ services:
     container_name: diffgen-nlp
     restart: unless-stopped
     environment:
-      - QWEN_MODEL_PATH=/models/qwen-1.5b
+      - QWEN_MODEL_PATH=/models/qwen2.5-3b
       - NLP_DEVICE=cuda
       - NLP_GRPC_PORT=50051
     volumes:
-      - "L:/Загрузки Chrome/qwen-1.5b:/models/qwen-1.5b:ro"
+      - "L:/JupyterProject/nlp:/models/qwen2.5-3b:ro"
     ports:
       - "50051:50051"
     deploy:
@@ -41,14 +65,14 @@ services:
     container_name: diffgen-cv
     restart: unless-stopped
     environment:
-      - CV_MODEL_PATH=/models/sd_turbo.safetensors
+      - CV_MODEL_PATH=/models/sd_xl_base_1.0.safetensors
       - CV_DEVICE=cuda
       - CV_GRPC_PORT=50052
       - CV_OUTPUT_DIR=/shared_storage/images
       - CV_URL_PREFIX=/media/
     volumes:
-      - "L:/Загрузки Chrome/cv/sd_turbo.safetensors:/models/sd_turbo.safetensors:ro"
-      - "C:/Users/Hentai/.cache/huggingface:/root/.cache/huggingface:ro"
+      - "L:/JupyterProject/cv/sd_xl_base_1.0.safetensors:/models/sd_xl_base_1.0.safetensors:ro"
+      - "C:/Users/Hentai/.cache/huggingface:/root/.cache/huggingface"
       - shared_storage:/shared_storage/images
     ports:
       - "50052:50052"
@@ -64,6 +88,7 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+    image: diffgen-app:latest
     container_name: diffgen-api
     restart: always
     environment:
@@ -76,14 +101,84 @@ services:
       - NLP_GRPC_PORT=50051
       - CV_GRPC_HOST=cv-service
       - CV_GRPC_PORT=50052
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+      - SHARED_STORAGE_DIR=/shared_storage/images
+      - LAYOUT_STORAGE_DIR=/shared_storage/layouts
     volumes:
       - shared_storage:/shared_storage/images
-    expose:
-      - "8000"
+      - shared_layouts:/shared_storage/layouts
+    ports:
+      - "8000:8000"
     depends_on:
-      - postgres
-      - nlp-service
-      - cv-service
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nlp-service:
+        condition: service_started
+      cv-service:
+        condition: service_started
+
+  cv-worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: diffgen-app:latest
+    container_name: diffgen-cv-worker
+    restart: unless-stopped
+    command: ["python", "-m", "src.broker.cv_worker"]
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:-secret}
+      - DB_NAME=${DB_NAME:-mydb}
+      - CV_GRPC_HOST=cv-service
+      - CV_GRPC_PORT=50052
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+    depends_on:
+      api:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      cv-service:
+        condition: service_started
+
+  notification-service:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: diffgen-app:latest
+    container_name: diffgen-notifications
+    restart: unless-stopped
+    command: ["uvicorn", "src.notification_service.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:-secret}
+      - DB_NAME=${DB_NAME:-mydb}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+      - NOTIFICATION_HOST=0.0.0.0
+      - NOTIFICATION_PORT=8001
+    ports:
+      - "8001:8001"
+    depends_on:
+      api:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   nginx:
     image: nginx:alpine
@@ -96,7 +191,10 @@ services:
       - shared_storage:/shared_storage/images:ro
     depends_on:
       - api
+      - notification-service
 
 volumes:
   pgdata:
   shared_storage:
+  shared_layouts:
+  rabbitmq_data:
